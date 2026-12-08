@@ -735,7 +735,8 @@ LaneletSequenceWithRange supplement_lanelet_sequence(
   auto new_s_start = s_start;
   auto new_s_end = s_end;
 
-  std::set<lanelet::Id> visited_prev_lane_ids{extended_lanelet_sequence.front().id()};
+  std::set<lanelet::Id> visited_prev_lane_ids;
+  for (const auto & lane : extended_lanelet_sequence) visited_prev_lane_ids.insert(lane.id());
   bool added_first_prev_lane{false};
   while (!added_first_prev_lane || new_s_start < 0.0) {
     const auto previous_lanes = previous_lanelets(extended_lanelet_sequence.front(), routing_graph);
@@ -759,7 +760,8 @@ LaneletSequenceWithRange supplement_lanelet_sequence(
     added_first_prev_lane = true;
   }
 
-  std::set<lanelet::Id> visited_next_lane_ids{extended_lanelet_sequence.back().id()};
+  std::set<lanelet::Id> visited_next_lane_ids;
+  for (const auto & lane : extended_lanelet_sequence) visited_next_lane_ids.insert(lane.id());
   while (new_s_end >
          lanelet::geometry::length2d(lanelet::LaneletSequence(extended_lanelet_sequence))) {
     const auto next_lanes = following_lanelets(extended_lanelet_sequence.back(), routing_graph);
