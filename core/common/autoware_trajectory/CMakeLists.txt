@@ -76,6 +76,7 @@ if(BUILD_TESTING)
     test/test_interpolator.cpp
     test/test_pretty_build.cpp
     test/test_reference_path.cpp
+    test/test_reference_path_loop.cpp
     test/test_reference_path_vm_10_spec.cpp
     test/test_reference_path_vm_10_spec_invalid.cpp
     test/test_trajectory_container.cpp
