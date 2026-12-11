@@ -81,18 +81,21 @@ std::vector<double> splineYawFromPoints(const std::vector<T> & points)
     return interpolator.getSplineInterpolatedYaws();
   }
 
-  const auto interpolated_points = interpolator.getSplineInterpolatedPoints();
+  const auto interpolated_yaws = interpolator.getSplineInterpolatedYaws();
   std::vector<double> yaw_vec;
   yaw_vec.reserve(points.size());
   size_t interpolated_idx = 0;
   for (size_t i = 0; i < points.size(); ++i) {
-    const auto distance =
-      autoware_utils_geometry::calc_distance2d(points[i], interpolated_points[interpolated_idx]);
-    const auto same_point = interpolated_idx < interpolated_points.size() && distance < 1e-9;
-    yaw_vec.push_back(interpolator.getSplineInterpolatedYaw(interpolated_idx, distance));
-    if (same_point) {
-      interpolated_idx++;
+    if (i > 0) {
+      const auto current = autoware_utils_geometry::get_point(points[i]);
+      const auto previous = autoware_utils_geometry::get_point(points[i - 1]);
+      if (
+        !(std::fabs(current.x - previous.x) < 1e-6 &&
+          std::fabs(current.y - previous.y) < 1e-6)) {
+        ++interpolated_idx;
+      }
     }
+    yaw_vec.push_back(interpolated_yaws.at(interpolated_idx));
   }
   return yaw_vec;
 }
