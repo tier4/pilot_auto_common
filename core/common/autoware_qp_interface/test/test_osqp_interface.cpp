@@ -168,6 +168,36 @@ TEST(TestOsqpInterface, BasicQp)
   }
 }
 
+TEST(TestOsqpInterface, ReportsPrimalInfeasibility)
+{
+  const Eigen::MatrixXd P = Eigen::MatrixXd::Identity(1, 1);
+  const Eigen::MatrixXd A = Eigen::MatrixXd::Ones(2, 1);
+  const std::vector<double> q{0.0};
+  const std::vector<double> l{1.0, -autoware::qp_interface::OSQP_INF};
+  const std::vector<double> u{autoware::qp_interface::OSQP_INF, 0.0};
+
+  autoware::qp_interface::OSQPInterface osqp(false, 4000, 1e-6);
+  osqp.QPInterface::optimize(P, A, q, l, u);
+
+  EXPECT_FALSE(osqp.isSolved());
+  EXPECT_EQ(osqp.getStatus(), "OSQP_PRIMAL_INFEASIBLE");
+}
+
+TEST(TestOsqpInterface, ReportsIterationLimit)
+{
+  const Eigen::MatrixXd P = (Eigen::MatrixXd(2, 2) << 4, 1, 1, 2).finished();
+  const Eigen::MatrixXd A = (Eigen::MatrixXd(2, 2) << 1, 1, 0, 1).finished();
+  const std::vector<double> q{1.0, 1.0};
+  const std::vector<double> l{1.0, 0.0};
+  const std::vector<double> u{1.0, 0.7};
+
+  autoware::qp_interface::OSQPInterface osqp(false, 1, 1e-9);
+  osqp.QPInterface::optimize(P, A, q, l, u);
+
+  EXPECT_FALSE(osqp.isSolved());
+  EXPECT_EQ(osqp.getStatus(), "OSQP_MAX_ITER_REACHED");
+}
+
 TEST(TestOsqpInterface, UpdateSettingsBeforeInitialization)
 {
   using autoware::qp_interface::calCSCMatrix;
