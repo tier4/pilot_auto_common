@@ -46,6 +46,7 @@ OSQPInterface::OSQPInterface(
     settings_->polish = polish;
   }
   exitflag_ = 0;
+  latest_work_info_.status_val = OSQP_UNSOLVED;
 }
 
 OSQPInterface::OSQPInterface(
@@ -334,7 +335,34 @@ int OSQPInterface::getIterationNumber() const
 
 std::string OSQPInterface::getStatus() const
 {
-  return "OSQP_SOLVED";
+  switch (latest_work_info_.status_val) {
+    case OSQP_SOLVED:
+      return "OSQP_SOLVED";
+    case OSQP_SOLVED_INACCURATE:
+      return "OSQP_SOLVED_INACCURATE";
+    case OSQP_PRIMAL_INFEASIBLE:
+      return "OSQP_PRIMAL_INFEASIBLE";
+    case OSQP_PRIMAL_INFEASIBLE_INACCURATE:
+      return "OSQP_PRIMAL_INFEASIBLE_INACCURATE";
+    case OSQP_DUAL_INFEASIBLE:
+      return "OSQP_DUAL_INFEASIBLE";
+    case OSQP_DUAL_INFEASIBLE_INACCURATE:
+      return "OSQP_DUAL_INFEASIBLE_INACCURATE";
+    case OSQP_MAX_ITER_REACHED:
+      return "OSQP_MAX_ITER_REACHED";
+    case OSQP_SIGINT:
+      return "OSQP_SIGINT";
+#ifdef OSQP_TIME_LIMIT_REACHED
+    case OSQP_TIME_LIMIT_REACHED:
+      return "OSQP_TIME_LIMIT_REACHED";
+#endif
+    case OSQP_NON_CVX:
+      return "OSQP_NON_CVX";
+    case OSQP_UNSOLVED:
+      return "OSQP_UNSOLVED";
+    default:
+      return getStatusMessage();
+  }
 }
 
 bool OSQPInterface::isSolved() const

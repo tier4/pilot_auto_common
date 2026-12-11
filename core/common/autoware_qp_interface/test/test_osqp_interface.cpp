@@ -286,7 +286,8 @@ TEST(TestOsqpInterface, UpdateSettingsAfterInitialization)
   const auto solution = osqp.optimize(P_csc_new, A_csc_new, q, l, u);
   const auto status = osqp.getStatus();
 
-  EXPECT_EQ(status, "OSQP_SOLVED");
+  EXPECT_EQ(status, "OSQP_PRIMAL_INFEASIBLE");
+  EXPECT_FALSE(osqp.isSolved());
 }
 
 }  // namespace
