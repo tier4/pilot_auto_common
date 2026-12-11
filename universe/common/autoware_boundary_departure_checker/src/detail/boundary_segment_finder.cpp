@@ -120,32 +120,43 @@ std::vector<SegmentWithIdx> find_closest_boundary_segments(
   const double ego_vehicle_height,
   std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash> & unique_id)
 {
-  if (!lanelet_map_ptr || rtree.empty()) {
+  if (!lanelet_map_ptr || rtree.empty() || param.max_lateral_rtree_queries <= 0) {
     return {};
   }
 
-  std::vector<SegmentWithIdx> nearest_raw = rtree.query(
-    Point2d{ego_ref_segment.first.x(), ego_ref_segment.first.y()}, param.max_lateral_rtree_queries);
-
+  const auto max_segments = static_cast<size_t>(param.max_lateral_rtree_queries);
+  auto query_count = std::min(max_segments, rtree.size());
   std::vector<SegmentWithIdx> new_segments;
-  for (const auto & nearest : nearest_raw) {
-    const auto & id = nearest.second;
-    if (unique_id.find(id) != unique_id.end()) {
-      continue;
+  while (true) {
+    new_segments.clear();
+    const auto nearest_raw =
+      rtree.query(Point2d{ego_ref_segment.first.x(), ego_ref_segment.first.y()}, query_count);
+    for (const auto & nearest : nearest_raw) {
+      const auto & id = nearest.second;
+      if (unique_id.find(id) != unique_id.end()) {
+        continue;
+      }
+
+      auto boundary_segment_3d = rtree.get_segment_3d_from_id(id);
+
+      if (!is_segment_within_ego_height(boundary_segment_3d, ego_z_position, ego_vehicle_height)) {
+        continue;
+      }
+
+      auto boundary_segment = utils::to_segment_2d(boundary_segment_3d);
+
+      if (is_closest_to_boundary_segment(
+            boundary_segment, ego_ref_segment, ego_opposite_ref_segment)) {
+        new_segments.emplace_back(boundary_segment, id);
+        if (new_segments.size() == max_segments) {
+          break;
+        }
+      }
     }
-
-    auto boundary_segment_3d = rtree.get_segment_3d_from_id(id);
-
-    if (!is_segment_within_ego_height(boundary_segment_3d, ego_z_position, ego_vehicle_height)) {
-      continue;
+    if (new_segments.size() == max_segments || query_count == rtree.size()) {
+      break;
     }
-
-    auto boundary_segment = utils::to_segment_2d(boundary_segment_3d);
-
-    if (is_closest_to_boundary_segment(
-          boundary_segment, ego_ref_segment, ego_opposite_ref_segment)) {
-      new_segments.emplace_back(boundary_segment, id);
-    }
+    query_count = std::min(rtree.size(), query_count * 2);
   }
   return new_segments;
 }

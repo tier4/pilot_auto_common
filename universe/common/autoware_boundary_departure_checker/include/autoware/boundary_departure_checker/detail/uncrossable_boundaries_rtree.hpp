@@ -62,6 +62,8 @@ public:
    */
   [[nodiscard]] bool empty() const { return rtree_.empty(); }
 
+  [[nodiscard]] size_t size() const { return rtree_.size(); }
+
   /**
    * @brief Check if a line string matches one of the uncrossable boundary types.
    * @param[in] boundary_types_to_detect list of boundary type strings to match
