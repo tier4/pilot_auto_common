@@ -113,6 +113,36 @@ TEST(spline_interpolation, splineYawFromPoints)
   }
 }
 
+TEST(spline_interpolation, splineYawFromPointsWithDuplicatePoints)
+{
+  using autoware_utils_geometry::create_point;
+
+  const std::vector<geometry_msgs::msg::Point> unique_points{
+    create_point(0.0, 0.0, 0.0), create_point(1.0, 0.0, 0.0),
+    create_point(2.0, 1.0, 0.0), create_point(3.0, 1.0, 0.0)};
+  const auto unique_yaws = autoware::interpolation::splineYawFromPoints(unique_points);
+
+  const std::vector<geometry_msgs::msg::Point> repeated_final{
+    unique_points[0], unique_points[1], unique_points[2], unique_points[3], unique_points[3]};
+  const auto final_yaws = autoware::interpolation::splineYawFromPoints(repeated_final);
+  ASSERT_EQ(final_yaws.size(), repeated_final.size());
+  for (size_t i = 0; i < unique_yaws.size(); ++i) {
+    EXPECT_NEAR(final_yaws[i], unique_yaws[i], epsilon);
+  }
+  EXPECT_NEAR(final_yaws.back(), unique_yaws.back(), epsilon);
+
+  const std::vector<geometry_msgs::msg::Point> repeated_intermediate{
+    unique_points[0], unique_points[1], unique_points[1], unique_points[2], unique_points[3]};
+  const auto intermediate_yaws =
+    autoware::interpolation::splineYawFromPoints(repeated_intermediate);
+  ASSERT_EQ(intermediate_yaws.size(), repeated_intermediate.size());
+  EXPECT_NEAR(intermediate_yaws[0], unique_yaws[0], epsilon);
+  EXPECT_NEAR(intermediate_yaws[1], unique_yaws[1], epsilon);
+  EXPECT_NEAR(intermediate_yaws[2], unique_yaws[1], epsilon);
+  EXPECT_NEAR(intermediate_yaws[3], unique_yaws[2], epsilon);
+  EXPECT_NEAR(intermediate_yaws[4], unique_yaws[3], epsilon);
+}
+
 TEST(spline_interpolation, SplineInterpolationPoints2d)
 {
   using autoware_utils_geometry::create_point;
