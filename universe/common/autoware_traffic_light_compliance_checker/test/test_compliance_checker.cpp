@@ -317,6 +317,29 @@ TEST_F(ComplianceCheckerTest, ViolationWithAmberCircle)
   EXPECT_EQ(result->violations.front().type, ViolationType::AMBER_LIGHT);
 }
 
+TEST_F(ComplianceCheckerTest, AmberViolationWhenOnlyVehicleFrontCrossesStopLine)
+{
+  auto vehicle_info = make_vehicle_info();
+  vehicle_info.max_longitudinal_offset_m = 2.0;
+  checker_ = std::make_unique<TrafficLightComplianceChecker>(params_, vehicle_info);
+
+  auto map = create_map();
+  auto input = make_inputs(
+    map, make_signals(make_element(TrafficLightElement::AMBER)),
+    rclcpp::Time(100, 0, RCL_ROS_TIME));
+  input.trajectory.erase(
+    std::remove_if(
+      input.trajectory.begin(), input.trajectory.end(),
+      [](const TrajectoryPoint & p) { return p.pose.position.x > k_stop_line_x - 1.0; }),
+    input.trajectory.end());
+
+  const auto result = checker_->check(input, false, true);
+  ASSERT_TRUE(result.has_value());
+  ASSERT_EQ(result->violations.size(), 1UL);
+  EXPECT_EQ(result->violations.front().type, ViolationType::AMBER_LIGHT);
+  EXPECT_NEAR(result->violations.front().arc_length_to_cross_point, k_stop_line_x, 1e-6);
+}
+
 TEST_F(ComplianceCheckerTest, NoViolationWithAmberCircle)
 {
   params_.crossing_time_limit = 10.0;
