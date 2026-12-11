@@ -23,6 +23,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <unordered_set>
 #include <vector>
 
 namespace autoware::boundary_departure_checker
@@ -267,6 +268,32 @@ TEST(UncrossableBoundaryUtilsTest, TestIsSegmentWithinEgoHeight)
 
   Segment3d seg_below{{0.0, 0.0, -3.0}, {1.0, 0.0, -4.0}};
   EXPECT_FALSE(boundary_segment_finder::is_segment_within_ego_height(seg_below, ego_z, ego_height));
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestFindBoundaryBeyondHeightFilteredNearestSegments)
+{
+  auto map = std::make_shared<lanelet::LaneletMap>();
+  for (int i = 1; i <= 6; ++i) {
+    const double y = 0.1 * i;
+    const double z = i == 6 ? 0.0 : 10.0;
+    lanelet::Point3d start(lanelet::utils::getId(), 0.0, y, z);
+    lanelet::Point3d end(lanelet::utils::getId(), 2.0, y, z);
+    lanelet::LineString3d boundary(lanelet::utils::getId(), {start, end});
+    boundary.attributes()[lanelet::AttributeName::Type] = "road_border";
+    map->add(boundary);
+  }
+
+  const UncrossableBoundariesRTree rtree(map, {"road_border"});
+  UncrossableBoundaryDepartureParam param;
+  param.max_lateral_rtree_queries = 5;
+  const Segment2d ego_side{{0.0, 0.0}, {2.0, 0.0}};
+  const Segment2d opposite_side{{0.0, -2.0}, {2.0, -2.0}};
+  std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash> unique_ids;
+
+  const auto segments = boundary_segment_finder::find_closest_boundary_segments(
+    rtree, map, param, ego_side, opposite_side, 0.0, 2.5, unique_ids);
+  ASSERT_EQ(segments.size(), 1UL);
+  EXPECT_NEAR(segments.front().first.first.y(), 0.6, 1e-6);
 }
 
 // ==============================================================================
