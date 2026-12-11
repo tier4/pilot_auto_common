@@ -61,6 +61,26 @@ TEST(UncrossableBoundaryUtilsTest, TestIntersectionDetection)
   EXPECT_DOUBLE_EQ(result->lat_dist, 0.0);
 }
 
+TEST(UncrossableBoundaryUtilsTest, TestProjectionWithRepeatedBoundaryPoints)
+{
+  auto map = std::make_shared<lanelet::LaneletMap>();
+  lanelet::Point3d first(lanelet::utils::getId(), 0.0, 1.0, 0.0);
+  lanelet::Point3d repeated(lanelet::utils::getId(), 0.0, 1.0, 0.0);
+  lanelet::LineString3d boundary(lanelet::utils::getId(), {first, repeated});
+  boundary.attributes()[lanelet::AttributeName::Type] = "road_border";
+  map->add(boundary);
+
+  const UncrossableBoundariesRTree rtree(map, {"road_border"});
+  const auto nearest = rtree.query(Point2d{0.0, 1.0}, 1);
+  ASSERT_EQ(nearest.size(), 1UL);
+
+  const Segment2d ego_side{{1.0, 0.0}, {-1.0, 0.0}};
+  const auto projection = geometry_projection::calc_nearest_projection(ego_side, nearest[0].first, 0);
+  ASSERT_TRUE(projection.has_value());
+  EXPECT_TRUE(std::isfinite(projection->lat_dist));
+  EXPECT_NEAR(projection->lat_dist, 1.0, 1e-6);
+}
+
 TEST(UncrossableBoundaryUtilsTest, TestPointBeyondSegmentEnd)
 {
   // Arrange:
