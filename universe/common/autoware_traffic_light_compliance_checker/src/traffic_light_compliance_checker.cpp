@@ -228,7 +228,7 @@ Violations TrafficLightComplianceChecker::get_amber_light_violations(
     std::optional<double> amber_stop_line_crossing_time;
     lanelet::BasicPoint2d intersection_point;
     auto crossing_speed = 0.0;
-    for (size_t i = 0; i + 1 < trajectory.size(); ++i) {
+    for (size_t i = 0; i + 1 < trajectory_ls.size(); ++i) {
       lanelet::BasicPoints2d intersection_points;
       const lanelet::BasicLineString2d segment{trajectory_ls[i], trajectory_ls[i + 1]};
       const auto segment_length = static_cast<double>(boost::geometry::length(segment));
@@ -240,11 +240,19 @@ Violations TrafficLightComplianceChecker::get_amber_light_violations(
       const auto distance_to_intersection =
         boost::geometry::distance(segment.front(), intersection_points.front());
       distance_to_stop_line += distance_to_intersection;
-      const auto ratio = distance_to_intersection / segment_length;
-      amber_stop_line_crossing_time = autoware::interpolation::lerp(
-        rclcpp::Duration(trajectory[i].time_from_start).seconds(),
-        rclcpp::Duration(trajectory[i + 1].time_from_start).seconds(), ratio);
-      crossing_speed = trajectory[i].longitudinal_velocity_mps;
+      if (i + 1 < trajectory.size()) {
+        const auto ratio = distance_to_intersection / segment_length;
+        amber_stop_line_crossing_time = autoware::interpolation::lerp(
+          rclcpp::Duration(trajectory[i].time_from_start).seconds(),
+          rclcpp::Duration(trajectory[i + 1].time_from_start).seconds(), ratio);
+        crossing_speed = trajectory[i].longitudinal_velocity_mps;
+      } else {
+        // The final segment extends the last trajectory pose to the vehicle front.
+        crossing_speed = trajectory.back().longitudinal_velocity_mps;
+        amber_stop_line_crossing_time =
+          rclcpp::Duration(trajectory.back().time_from_start).seconds() +
+          distance_to_intersection / std::max(crossing_speed, 1e-3);
+      }
       intersection_point = intersection_points.front();
       break;
     }
