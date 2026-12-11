@@ -42,6 +42,9 @@ std::optional<std::pair<Point2d, double>> point_to_segment_projection(
   if (c1 < 0.0) return std::nullopt;
 
   const auto c2 = boost::geometry::dot_product(p2_vec, p2_vec);
+  if (c2 == 0.0) {
+    return std::make_pair(p1, boost::geometry::distance(p, p1));
+  }
   if (c1 > c2) return std::nullopt;
 
   const auto projection = p1 + (p2_vec * c1 / c2);
