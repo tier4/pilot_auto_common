@@ -269,6 +269,10 @@ TEST(UncrossableBoundaryUtilsTest, TestIsSegmentWithinEgoHeight)
 
   Segment3d seg_below{{0.0, 0.0, -3.0}, {1.0, 0.0, -4.0}};
   EXPECT_FALSE(boundary_segment_finder::is_segment_within_ego_height(seg_below, ego_z, ego_height));
+
+  Segment3d seg_spanning{{0.0, 0.0, -3.0}, {1.0, 0.0, 3.0}};
+  EXPECT_TRUE(
+    boundary_segment_finder::is_segment_within_ego_height(seg_spanning, ego_z, ego_height));
 }
 
 TEST(UncrossableBoundaryUtilsTest, TestFindBoundaryBeyondHeightFilteredNearestSegments)
