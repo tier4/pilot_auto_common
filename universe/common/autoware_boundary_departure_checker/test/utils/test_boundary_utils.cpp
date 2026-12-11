@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "autoware/boundary_departure_checker/detail/boundary_departure_evaluator.hpp"
 #include "autoware/boundary_departure_checker/detail/boundary_segment_finder.hpp"
 #include "autoware/boundary_departure_checker/detail/geometry_projection.hpp"
 #include "autoware/boundary_departure_checker/detail/severity_evaluator.hpp"
@@ -294,6 +295,43 @@ TEST(UncrossableBoundaryUtilsTest, TestFindBoundaryBeyondHeightFilteredNearestSe
     rtree, map, param, ego_side, opposite_side, 0.0, 2.5, unique_ids);
   ASSERT_EQ(segments.size(), 1UL);
   EXPECT_NEAR(segments.front().first.first.y(), 0.6, 1e-6);
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestBoundaryTypeUpdateRebuildsIndex)
+{
+  auto map = std::make_shared<lanelet::LaneletMap>();
+  lanelet::Point3d start(lanelet::utils::getId(), -2.0, 0.1, 0.0);
+  lanelet::Point3d end(lanelet::utils::getId(), 2.0, 0.1, 0.0);
+  lanelet::LineString3d boundary(lanelet::utils::getId(), {start, end});
+  boundary.attributes()[lanelet::AttributeName::Type] = "road_border";
+  map->add(boundary);
+
+  UncrossableBoundaryDepartureParam param;
+  param.boundary_types_to_detect = {"curb"};
+  vehicle_info_utils::VehicleInfo vehicle_info;
+  vehicle_info.vehicle_height_m = 2.5;
+  BoundaryDepartureEvaluator evaluator(map, param, vehicle_info);
+
+  TrajectoryPoint point;
+  point.pose.orientation.w = 1.0;
+  const TrajectoryPoints trajectory{point};
+  FootprintSideSegments footprint;
+  footprint.left = Segment2d{{1.0, 0.0}, {-1.0, 0.0}};
+  footprint.right = Segment2d{{1.0, -2.0}, {-1.0, -2.0}};
+  const FootprintSideSegmentsArray footprints{footprint};
+  EgoDynamicState ego_state;
+
+  EXPECT_FALSE(evaluator.evaluate(trajectory, footprints, ego_state).has_value());
+  param.boundary_types_to_detect = {"road_border"};
+  evaluator.update_parameters(param);
+  const auto detected = evaluator.evaluate(trajectory, footprints, ego_state);
+  ASSERT_TRUE(detected.has_value());
+  ASSERT_TRUE(detected->left.has_value());
+  EXPECT_NEAR(detected->left->physical_departure_point.lat_dist, 0.1, 1e-6);
+
+  param.boundary_types_to_detect = {"curb"};
+  evaluator.update_parameters(param);
+  EXPECT_FALSE(evaluator.evaluate(trajectory, footprints, ego_state).has_value());
 }
 
 // ==============================================================================
