@@ -107,10 +107,9 @@ bool is_segment_within_ego_height(
   const autoware_utils_geometry::Segment3d & boundary_segment, const double ego_z_position,
   const double ego_height)
 {
-  auto height_diff = std::min(
-    std::abs(boundary_segment.first.z() - ego_z_position),
-    std::abs(boundary_segment.second.z() - ego_z_position));
-  return height_diff < ego_height;
+  const auto min_z = std::min(boundary_segment.first.z(), boundary_segment.second.z());
+  const auto max_z = std::max(boundary_segment.first.z(), boundary_segment.second.z());
+  return min_z < ego_z_position + ego_height && max_z > ego_z_position - ego_height;
 }
 
 std::vector<SegmentWithIdx> find_closest_boundary_segments(
