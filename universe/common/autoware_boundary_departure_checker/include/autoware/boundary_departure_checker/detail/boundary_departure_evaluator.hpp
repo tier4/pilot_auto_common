@@ -59,7 +59,7 @@ public:
    * @brief Update parameters.
    * @param[in] param parameters
    */
-  void update_parameters(const UncrossableBoundaryDepartureParam & param) { param_ = param; }
+  void update_parameters(const UncrossableBoundaryDepartureParam & param);
 
 private:
   lanelet::LaneletMapPtr map_;

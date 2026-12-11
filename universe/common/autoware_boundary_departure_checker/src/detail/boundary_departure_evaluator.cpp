@@ -35,6 +35,14 @@ BoundaryDepartureEvaluator::BoundaryDepartureEvaluator(
   }
 }
 
+void BoundaryDepartureEvaluator::update_parameters(const UncrossableBoundaryDepartureParam & param)
+{
+  if (param.boundary_types_to_detect != param_.boundary_types_to_detect) {
+    rtree_ = UncrossableBoundariesRTree(map_, param.boundary_types_to_detect);
+  }
+  param_ = param;
+}
+
 std::optional<Side<std::optional<DeparturePointPair>>> BoundaryDepartureEvaluator::evaluate(
   const TrajectoryPoints & predicted_traj, const FootprintSideSegmentsArray & footprints_sides,
   const EgoDynamicState & ego_state) const
