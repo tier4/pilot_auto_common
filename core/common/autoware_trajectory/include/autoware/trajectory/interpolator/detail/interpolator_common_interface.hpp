@@ -15,6 +15,7 @@
 #ifndef AUTOWARE__TRAJECTORY__INTERPOLATOR__DETAIL__INTERPOLATOR_COMMON_INTERFACE_HPP_
 #define AUTOWARE__TRAJECTORY__INTERPOLATOR__DETAIL__INTERPOLATOR_COMMON_INTERFACE_HPP_
 
+#include "autoware/trajectory/detail/logging.hpp"
 #include "autoware/trajectory/interpolator/result.hpp"
 
 #include <rclcpp/logging.hpp>
@@ -93,8 +94,8 @@ protected:
   {
     constexpr double eps = 1e-5;
     if (eps < start() - s || s - end() > eps) {
-      RCLCPP_WARN(
-        rclcpp::get_logger("Interpolator"),
+      RCLCPP_WARN_THROTTLE(
+        rclcpp::get_logger("Interpolator"), ::autoware::experimental::trajectory::get_clock(), 5000,
         "Input value %f is outside the range of the interpolator [%f, %f].", s, start(), end());
     }
     return std::clamp(s, start(), end());
