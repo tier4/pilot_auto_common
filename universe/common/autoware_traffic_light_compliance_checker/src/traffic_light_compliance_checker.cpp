@@ -223,12 +223,21 @@ Violations TrafficLightComplianceChecker::get_amber_light_violations(
   const double distance_offset) const
 {
   Violations violations;
+  auto get_crossing_time = [&](const size_t traj_ind, const double ratio) {
+    if (traj_ind + 1 >= trajectory.size()) {
+      return rclcpp::Duration(trajectory.back().time_from_start).seconds();
+    }
+    return autoware::interpolation::lerp(
+      rclcpp::Duration(trajectory[traj_ind].time_from_start).seconds(),
+      rclcpp::Duration(trajectory[traj_ind + 1].time_from_start).seconds(), ratio);
+  };
+
   for (const auto & amber_stop_line : amber_stop_lines) {
     auto distance_to_stop_line = 0.0;
     std::optional<double> amber_stop_line_crossing_time;
     lanelet::BasicPoint2d intersection_point;
     auto crossing_speed = 0.0;
-    for (size_t i = 0; i + 1 < trajectory.size(); ++i) {
+    for (size_t i = 0; i + 1 < trajectory_ls.size(); ++i) {
       lanelet::BasicPoints2d intersection_points;
       const lanelet::BasicLineString2d segment{trajectory_ls[i], trajectory_ls[i + 1]};
       const auto segment_length = static_cast<double>(boost::geometry::length(segment));
@@ -241,9 +250,7 @@ Violations TrafficLightComplianceChecker::get_amber_light_violations(
         boost::geometry::distance(segment.front(), intersection_points.front());
       distance_to_stop_line += distance_to_intersection;
       const auto ratio = distance_to_intersection / segment_length;
-      amber_stop_line_crossing_time = autoware::interpolation::lerp(
-        rclcpp::Duration(trajectory[i].time_from_start).seconds(),
-        rclcpp::Duration(trajectory[i + 1].time_from_start).seconds(), ratio);
+      amber_stop_line_crossing_time = get_crossing_time(i, ratio);
       crossing_speed = trajectory[i].longitudinal_velocity_mps;
       intersection_point = intersection_points.front();
       break;
