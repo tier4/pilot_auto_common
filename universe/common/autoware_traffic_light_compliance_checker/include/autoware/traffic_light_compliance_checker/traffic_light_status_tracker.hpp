@@ -56,11 +56,11 @@ public:
    */
   [[nodiscard]] AmberState get_amber_transition_state(int64_t traffic_light_group_id) const;
 
-  [[nodiscard]] double get_duration(const int64_t traffic_light_id) const
+  [[nodiscard]] double get_stable_duration(const int64_t traffic_light_id) const
   {
     const auto it = signal_history_.find(traffic_light_id);
-    if (it == signal_history_.end()) return 0.0;
-    return (it->second.last_seen_time - it->second.first_seen_time).seconds();
+    if (it == signal_history_.end() || !it->second.stable_since) return 0.0;
+    return (it->second.last_seen_time - *it->second.stable_since).seconds();
   }
 
 private:
@@ -71,6 +71,7 @@ private:
     rclcpp::Time first_seen_time;
     rclcpp::Time last_seen_time;
     AmberState amber_transition_state{AmberState::kNotAmber};
+    std::optional<rclcpp::Time> stable_since{};  // start of the current stable state
   };
 
   void cleanup_signal_history(const rclcpp::Time & current_time);
