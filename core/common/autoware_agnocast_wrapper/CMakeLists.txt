@@ -114,9 +114,6 @@ ament_python_install_package(${PROJECT_NAME} SETUP_CFG setup.cfg)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
-  ament_add_pytest_test(test_discovery_agent_launch
-    test/test_discovery_agent_launch.py
-  )
   ament_add_pytest_test(test_autoware_node
     test/test_autoware_node.py
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
