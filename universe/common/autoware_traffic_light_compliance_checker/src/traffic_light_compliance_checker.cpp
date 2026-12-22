@@ -103,6 +103,30 @@ collect_stop_lines(
   }
   return stop_lines;
 }
+
+double get_time_at_arc_length(
+  const std::vector<autoware_planning_msgs::msg::TrajectoryPoint> & trajectory,
+  const double arc_length)
+{
+  const auto time_at = [&](const size_t i) {
+    return rclcpp::Duration(trajectory[i].time_from_start).seconds();
+  };
+
+  if (trajectory.empty() || arc_length < 1e-3) return 0.0;
+
+  double accumulated_length = 0.0;
+  for (size_t i = 0; i + 1 < trajectory.size(); ++i) {
+    const auto & p = trajectory[i];
+    const auto seg_length =
+      autoware_utils_geometry::calc_distance2d(p.pose, trajectory[i + 1].pose);
+    if (seg_length > 1e-3 && accumulated_length + seg_length >= arc_length) {
+      const auto ratio = std::clamp((arc_length - accumulated_length) / seg_length, 0.0, 1.0);
+      return autoware::interpolation::lerp(time_at(i), time_at(i + 1), ratio);
+    }
+    accumulated_length += seg_length;
+  }
+  return time_at(trajectory.size() - 1UL);
+}
 }  // namespace
 
 namespace autoware::traffic_light_compliance_checker
@@ -223,20 +247,11 @@ Violations TrafficLightComplianceChecker::get_amber_light_violations(
   const double distance_offset) const
 {
   Violations violations;
-  auto get_crossing_time = [&](const size_t traj_ind, const double ratio) {
-    if (traj_ind + 1 >= trajectory.size()) {
-      return rclcpp::Duration(trajectory.back().time_from_start).seconds();
-    }
-    return autoware::interpolation::lerp(
-      rclcpp::Duration(trajectory[traj_ind].time_from_start).seconds(),
-      rclcpp::Duration(trajectory[traj_ind + 1].time_from_start).seconds(), ratio);
-  };
 
   for (const auto & amber_stop_line : amber_stop_lines) {
     auto distance_to_stop_line = 0.0;
-    std::optional<double> amber_stop_line_crossing_time;
+    bool is_crossing = false;
     lanelet::BasicPoint2d intersection_point;
-    auto crossing_speed = 0.0;
     for (size_t i = 0; i + 1 < trajectory_ls.size(); ++i) {
       lanelet::BasicPoints2d intersection_points;
       const lanelet::BasicLineString2d segment{trajectory_ls[i], trajectory_ls[i + 1]};
@@ -249,15 +264,13 @@ Violations TrafficLightComplianceChecker::get_amber_light_violations(
       const auto distance_to_intersection =
         boost::geometry::distance(segment.front(), intersection_points.front());
       distance_to_stop_line += distance_to_intersection;
-      const auto ratio = distance_to_intersection / segment_length;
-      amber_stop_line_crossing_time = get_crossing_time(i, ratio);
-      crossing_speed = trajectory[i].longitudinal_velocity_mps;
       intersection_point = intersection_points.front();
+      is_crossing = true;
       break;
     }
 
     if (
-      !amber_stop_line_crossing_time ||
+      !is_crossing ||
       is_stop_point_within_margin_from_stop_line(stop_point, amber_stop_line.line)) {
       if (stop_point.has_value() && params_.amber_rejection.reject_if_stop_detected)
         amber_rejection_history_[amber_stop_line.traffic_light_id] = current_time;
@@ -266,9 +279,8 @@ Violations TrafficLightComplianceChecker::get_amber_light_violations(
 
     const auto ego_front_to_stop_line =
       distance_to_stop_line - vehicle_info_.max_longitudinal_offset_m;
-    const auto ego_front_crossing_time = std::max(
-      0.0, *amber_stop_line_crossing_time -
-             (vehicle_info_.max_longitudinal_offset_m / std::max(crossing_speed, 1e-3)));
+    const auto ego_front_crossing_time =
+      std::max(0.0, get_time_at_arc_length(trajectory, ego_front_to_stop_line));
 
     if (is_allow_if_cannot_stop(ego_front_to_stop_line)) {
       continue;
@@ -464,8 +476,8 @@ bool TrafficLightComplianceChecker::can_pass_amber_light(
   const auto distance_for_ego_to_stop = autoware::motion_utils::calculate_stop_distance(
     current_velocity, current_acceleration, decel_limit, jerk_limit, delay_response_time);
 
-  const auto crossing_time_limit =
-    std::max(0.0, params_.crossing_time_limit - status_tracker_->get_duration(traffic_light_id));
+  const auto crossing_time_limit = std::max(
+    0.0, params_.crossing_time_limit - status_tracker_->get_stable_duration(traffic_light_id));
 
   const bool can_stop =
     distance_for_ego_to_stop.has_value() && *distance_for_ego_to_stop <= distance_from_ego_front;

@@ -52,12 +52,14 @@ TrafficLightGroupArray make_signals(int64_t id, const TrafficLightElement & elem
   return signals;
 }
 
-StatusTrackerParameters make_params()
+StatusTrackerParameters make_params(
+  const double red_threshold = 0.0, const double amber_threshold = 0.0,
+  const double unknown_threshold = 0.0)
 {
   StatusTrackerParameters params{};
-  params.stable_duration_threshold_red = 0.0;
-  params.stable_duration_threshold_amber = 0.0;
-  params.stable_duration_threshold_unknown = 0.0;
+  params.stable_duration_threshold_red = red_threshold;
+  params.stable_duration_threshold_amber = amber_threshold;
+  params.stable_duration_threshold_unknown = unknown_threshold;
   return params;
 }
 
@@ -66,6 +68,13 @@ void update_tracker(
   const rclcpp::Time & time)
 {
   [[maybe_unused]] const auto filtered = tracker.filter_signals(signals, time, false);
+}
+
+void update_at(
+  TrafficLightStatusTracker & tracker, const int64_t id, const uint8_t color, const double time_s)
+{
+  const auto time = rclcpp::Time(100, 0, RCL_ROS_TIME) + rclcpp::Duration::from_seconds(time_s);
+  update_tracker(tracker, make_signals(id, make_element(color)), time);
 }
 }  // namespace
 
@@ -133,4 +142,30 @@ TEST(TrafficLightStatusTrackerTest, AmberStatePersistsAcrossFrames)
   update_tracker(tracker, make_signals(id, make_element(TrafficLightElement::AMBER)), t1);
   update_tracker(tracker, make_signals(id, make_element(TrafficLightElement::AMBER)), t2);
   EXPECT_EQ(tracker.get_amber_transition_state(id), AmberState::kFromGreen);
+}
+
+TEST(TrafficLightStatusTrackerTest, ShortUnknownFlickerKeepsStableDuration)
+{
+  TrafficLightStatusTracker tracker(make_params(0.2, 0.2, 0.5));
+  constexpr int64_t id = 42;
+  update_at(tracker, id, TrafficLightElement::AMBER, 0.0);
+  update_at(tracker, id, TrafficLightElement::AMBER, 0.3);  // amber is stable
+  update_at(tracker, id, TrafficLightElement::UNKNOWN, 1.0);
+  update_at(tracker, id, TrafficLightElement::AMBER, 1.1);
+  EXPECT_NEAR(tracker.get_stable_duration(id), 1.1, 1e-6);
+  update_at(tracker, id, TrafficLightElement::AMBER, 1.5);
+  EXPECT_NEAR(tracker.get_stable_duration(id), 1.5, 1e-6);
+}
+TEST(TrafficLightStatusTrackerTest, LongUnknownStartsNewAmberCycle)
+{
+  TrafficLightStatusTracker tracker(make_params(0.2, 0.2, 0.5));
+  constexpr int64_t id = 42;
+  update_at(tracker, id, TrafficLightElement::AMBER, 0.0);
+  update_at(tracker, id, TrafficLightElement::AMBER, 0.3);  // amber is stable
+  update_at(tracker, id, TrafficLightElement::UNKNOWN, 1.0);
+  update_at(tracker, id, TrafficLightElement::UNKNOWN, 1.6);  // unknown is stable
+  update_at(tracker, id, TrafficLightElement::AMBER, 1.7);
+  update_at(tracker, id, TrafficLightElement::AMBER, 2.0);  // amber is stable again
+  // counted from when the new amber was first seen
+  EXPECT_NEAR(tracker.get_stable_duration(id), 0.3, 1e-6);
 }
