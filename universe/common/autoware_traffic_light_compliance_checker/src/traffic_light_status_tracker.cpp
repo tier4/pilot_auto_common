@@ -77,8 +77,8 @@ autoware_perception_msgs::msg::TrafficLightGroupArray TrafficLightStatusTracker:
     const auto id = signal.traffic_light_group_id;
     auto history_it = signal_history_.find(id);
     if (history_it == signal_history_.end()) {
-      SignalStateHistory signal_state{
-        signal, std::nullopt, current_time, current_time, AmberState::kNotAmber};
+      SignalStateHistory signal_state{signal,       std::nullopt,          current_time,
+                                      current_time, AmberState::kNotAmber, std::nullopt};
       history_it = signal_history_.insert({id, signal_state}).first;
     } else {
       auto & history = history_it->second;
@@ -94,9 +94,12 @@ autoware_perception_msgs::msg::TrafficLightGroupArray TrafficLightStatusTracker:
     if (state_duration >= required_stability_duration(signal)) {
       auto stable_changed = !history_it->second.stable_state ||
                             !is_equal(history_it->second.stable_state->elements, signal.elements);
-      if (stable_changed && history_it->second.stable_state) {
-        update_amber_transition_state(
-          history_it->second, history_it->second.stable_state->elements, signal.elements);
+      if (stable_changed) {
+        history_it->second.stable_since = history_it->second.first_seen_time;
+        if (history_it->second.stable_state) {
+          update_amber_transition_state(
+            history_it->second, history_it->second.stable_state->elements, signal.elements);
+        }
       }
       history_it->second.stable_state = signal;
     }

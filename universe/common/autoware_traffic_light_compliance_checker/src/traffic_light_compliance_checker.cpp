@@ -476,8 +476,8 @@ bool TrafficLightComplianceChecker::can_pass_amber_light(
   const auto distance_for_ego_to_stop = autoware::motion_utils::calculate_stop_distance(
     current_velocity, current_acceleration, decel_limit, jerk_limit, delay_response_time);
 
-  const auto crossing_time_limit =
-    std::max(0.0, params_.crossing_time_limit - status_tracker_->get_duration(traffic_light_id));
+  const auto crossing_time_limit = std::max(
+    0.0, params_.crossing_time_limit - status_tracker_->get_stable_duration(traffic_light_id));
 
   const bool can_stop =
     distance_for_ego_to_stop.has_value() && *distance_for_ego_to_stop <= distance_from_ego_front;
