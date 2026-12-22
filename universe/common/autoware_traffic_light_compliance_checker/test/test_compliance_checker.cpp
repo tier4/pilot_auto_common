@@ -477,3 +477,64 @@ TEST_F(ComplianceCheckerTest, NoViolationWithGreenRightArrow)
   ASSERT_TRUE(result.has_value());
   EXPECT_TRUE(result->violations.empty());
 }
+
+TEST_F(ComplianceCheckerTest, AmberCrossingTimeOfFrontWhenStoppingPastLine)
+{
+  auto vehicle_info = make_vehicle_info();
+  vehicle_info.max_longitudinal_offset_m = 4.0;
+
+  // base_link stops 2 m before the line, so the front ends up 2 m past it. The front reaches the
+  // line when base_link is at x = 26 m, i.e. after 2.6 s.
+  auto map = create_map();
+  auto input = make_inputs(
+    map, make_signals(make_element(TrafficLightElement::AMBER)),
+    rclcpp::Time(100, 0, RCL_ROS_TIME));
+  input.trajectory = create_stopping_trajectory(k_stop_line_x - 2.0, 10.0);
+
+  const auto check_with_time_limit = [&](const double crossing_time_limit) {
+    params_.crossing_time_limit = crossing_time_limit;
+    TrafficLightComplianceChecker checker(params_, vehicle_info);
+    return checker.check(input, true, true);
+  };
+
+  // cannot stop, and the front reaches the line after the limit
+  const auto late = check_with_time_limit(2.5);
+  ASSERT_TRUE(late.has_value());
+  ASSERT_EQ(late->violations.size(), 1UL);
+  EXPECT_EQ(late->violations.front().type, ViolationType::AMBER_LIGHT);
+
+  // cannot stop, but the front reaches the line within the limit
+  const auto in_time = check_with_time_limit(2.7);
+  ASSERT_TRUE(in_time.has_value());
+  EXPECT_TRUE(in_time->violations.empty());
+}
+
+TEST_F(ComplianceCheckerTest, NoAmberViolationWhenFrontAlreadyPastLine)
+{
+  params_.crossing_time_limit = 0.0;  // no amber time budget left
+  auto vehicle_info = make_vehicle_info();
+  vehicle_info.max_longitudinal_offset_m = 4.0;
+  checker_ = std::make_unique<TrafficLightComplianceChecker>(params_, vehicle_info);
+
+  auto map = create_map();
+  auto input = make_inputs(
+    map, make_signals(make_element(TrafficLightElement::AMBER)),
+    rclcpp::Time(100, 0, RCL_ROS_TIME));
+
+  // start base_link 2 m before the line, which puts the front 2 m past it, and start the time at
+  // 0.1 s like the planner output
+  auto & trajectory = input.trajectory;
+  trajectory.erase(
+    std::remove_if(
+      trajectory.begin(), trajectory.end(),
+      [](const TrajectoryPoint & p) { return p.pose.position.x < k_stop_line_x - 2.0; }),
+    trajectory.end());
+  for (size_t i = 0; i < trajectory.size(); ++i) {
+    trajectory[i].time_from_start =
+      rclcpp::Duration::from_seconds(0.1 * static_cast<double>(i + 1));
+  }
+
+  const auto result = checker_->check(input, true, true);
+  ASSERT_TRUE(result.has_value());
+  EXPECT_TRUE(result->violations.empty());
+}
