@@ -21,6 +21,7 @@
 
 #include <memory>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace autoware::boundary_departure_checker
@@ -381,6 +382,71 @@ TEST(UncrossableBoundaryCheckerTest, TestIndependentHysteresisStates)
   // Assert: state_b is unaffected by state_a's critical history.
   EXPECT_TRUE(res_b.status == DepartureType::NONE)
     << "Independent state_b must stay NONE and not inherit state_a's CRITICAL holdover.";
+}
+
+// ==============================================================================
+// Find Closest Boundaries and Check Tests
+// ==============================================================================
+TEST(UncrossableBoundaryCheckerTest, TestClosestBoundariesCheckedWithTwoParameterSets)
+{
+  // Arrange: the left side is at Y = -1.5 + 0.82 + 2.5 = 1.82, so the border is 0.18 m away.
+  const auto traj = create_trajectory(0.0, -1.5, 0.0);
+  const auto ego_state = create_ego_state(traj, 0.0);
+  const auto checker = create_default_checker();
+  const auto narrow_margin_param = create_default_param();
+  auto wide_margin_param = create_default_param();
+  wide_margin_param.critical_departure_lateral_th_m = 0.25;
+
+  // Act:
+  const auto closest_boundaries = checker.find_closest_boundaries(traj, ego_state);
+  HysteresisState narrow_margin_state;
+  HysteresisState wide_margin_state;
+  const auto narrow_margin_result =
+    check_departure_status(closest_boundaries, narrow_margin_param, ego_state, narrow_margin_state);
+  const auto wide_margin_result =
+    check_departure_status(closest_boundaries, wide_margin_param, ego_state, wide_margin_state);
+
+  // Assert:
+  EXPECT_NEAR(narrow_margin_result.lat_dist_to_uncrossable_bound, 0.18, 1e-6);
+  EXPECT_NEAR(wide_margin_result.lat_dist_to_uncrossable_bound, 0.18, 1e-6);
+  EXPECT_EQ(narrow_margin_result.status, DepartureType::NEAR_BOUNDARY);
+  EXPECT_EQ(wide_margin_result.status, DepartureType::CRITICAL);
+  EXPECT_TRUE(narrow_margin_state.critical_departure_history.all_empty());
+  EXPECT_FALSE(wide_margin_state.critical_departure_history.all_empty());
+}
+
+TEST(UncrossableBoundaryCheckerTest, TestFindAndCheckMatchesUpdateDepartureStatus)
+{
+  // Arrange: safe, danger past the ON buffer, then safe past the OFF buffer.
+  constexpr double velocity = 10.0;
+  const auto traj_safe = create_trajectory(0.0, -2.5, velocity, 0.0);
+  const auto traj_danger = create_trajectory(0.0, -2.5, velocity, 0.2);
+  const std::vector<std::pair<double, TrajectoryPoints>> cycles{
+    {0.0, traj_safe}, {0.1, traj_danger}, {0.2, traj_danger}, {0.3, traj_safe}, {0.6, traj_safe}};
+
+  auto checker = create_default_checker();
+  HysteresisState one_step_state;
+  HysteresisState two_step_state;
+  std::vector<DepartureType> statuses;
+  for (const auto & [time_s, traj] : cycles) {
+    const auto ego_state = create_ego_state(traj, velocity, time_s);
+
+    // Act:
+    const auto expected = checker.update_departure_status(traj, ego_state, one_step_state);
+    const auto actual = check_departure_status(
+      checker.find_closest_boundaries(traj, ego_state), create_default_param(), ego_state,
+      two_step_state);
+
+    // Assert:
+    EXPECT_EQ(actual.status, expected.status) << "at " << time_s << " s";
+    EXPECT_DOUBLE_EQ(actual.lat_dist_to_uncrossable_bound, expected.lat_dist_to_uncrossable_bound);
+    EXPECT_EQ(actual.debug_markers, expected.debug_markers);
+    statuses.push_back(actual.status);
+  }
+  const std::vector<DepartureType> expected_statuses{
+    DepartureType::NONE, DepartureType::NEAR_BOUNDARY, DepartureType::CRITICAL,
+    DepartureType::CRITICAL, DepartureType::NONE};
+  EXPECT_EQ(statuses, expected_statuses);
 }
 
 // ==============================================================================
