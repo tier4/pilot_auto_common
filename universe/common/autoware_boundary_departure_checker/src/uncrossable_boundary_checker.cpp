@@ -21,6 +21,7 @@
 #include <autoware_utils_system/stop_watch.hpp>
 
 #include <memory>
+#include <optional>
 #include <stdexcept>
 
 namespace autoware::boundary_departure_checker
@@ -63,9 +64,20 @@ DepartureResult UncrossableBoundaryChecker::update_departure_status(
 {
   autoware_utils_debug::ScopedTimeTrack st(__func__, *time_keeper_);
 
-  DepartureResult result;
   if (predicted_traj.empty()) {
-    return result;
+    return DepartureResult();
+  }
+
+  return check_departure_status(
+    find_closest_boundaries(predicted_traj, ego_state), param_, ego_state, state);
+}
+
+ClosestBoundaries UncrossableBoundaryChecker::find_closest_boundaries(
+  const TrajectoryPoints & predicted_traj, const EgoDynamicState & ego_state) const
+{
+  ClosestBoundaries closest_boundaries;
+  if (predicted_traj.empty()) {
+    return closest_boundaries;
   }
 
   // An align distance of zero leaves the trajectory that the generator gives.
@@ -75,20 +87,31 @@ DepartureResult UncrossableBoundaryChecker::update_departure_status(
     footprints::count_points_within_distance(predicted_traj, align_dist_m);
   const auto aligned_traj =
     footprints::align_to_ego_pose(predicted_traj, ego_state.pose_with_cov.pose, expected_alignment);
+  closest_boundaries.aligned_count = expected_alignment.align_count;
 
-  const auto footprints =
+  closest_boundaries.footprints =
     footprints::generate(aligned_traj, vehicle_info_, ego_state.pose_with_cov);
-  const auto footprints_sides = footprints::get_sides_from_footprints(footprints);
-  const auto low_boundary_footprints = footprints::generate(
+  closest_boundaries.low_boundary_footprints = footprints::generate(
     aligned_traj, vehicle_info_, ego_state.pose_with_cov, param_.low_boundary.footprint_offset);
-  const auto low_boundary_footprints_sides =
-    footprints::get_sides_from_footprints(low_boundary_footprints);
 
-  const auto evaluation_result = evaluator_ptr_->evaluate(
-    aligned_traj, footprints_sides, low_boundary_footprints_sides, ego_state);
+  closest_boundaries.projections_to_bound = evaluator_ptr_->find_projections_to_bound(
+    aligned_traj, footprints::get_sides_from_footprints(closest_boundaries.footprints),
+    footprints::get_sides_from_footprints(closest_boundaries.low_boundary_footprints));
+  return closest_boundaries;
+}
+
+DepartureResult check_departure_status(
+  const ClosestBoundaries & closest_boundaries, const UncrossableBoundaryDepartureParam & param,
+  const EgoDynamicState & ego_state, HysteresisState & state)
+{
+  std::optional<Side<std::optional<DeparturePointPair>>> evaluation_result;
+  if (closest_boundaries.projections_to_bound) {
+    evaluation_result = severity_evaluator::evaluate_projections_severity(
+      *closest_boundaries.projections_to_bound, param, ego_state);
+  }
 
   const auto hysteresis_result =
-    update_and_judge(state, evaluation_result, param_, ego_state.current_time_s);
+    update_and_judge(state, evaluation_result, param, ego_state.current_time_s);
 
   state = hysteresis_result.updated_state;
 
@@ -99,6 +122,7 @@ DepartureResult UncrossableBoundaryChecker::update_departure_status(
   const auto footprint_is_close_to_bound =
     evaluation_result && (severity_evaluator::is_near_boundary(*evaluation_result) ||
                           severity_evaluator::is_critical(*evaluation_result));
+  DepartureResult result;
   result.status = hysteresis_result.status;
   if (result.status == DepartureType::NONE && footprint_is_close_to_bound) {
     result.status = DepartureType::NEAR_BOUNDARY;
@@ -110,8 +134,8 @@ DepartureResult UncrossableBoundaryChecker::update_departure_status(
   }
 
   result.debug_markers = debug::create_debug_markers(
-    state, footprints, low_boundary_footprints, expected_alignment.align_count, ego_state,
-    param_.enable_developer_marker);
+    state, closest_boundaries.footprints, closest_boundaries.low_boundary_footprints,
+    closest_boundaries.aligned_count, ego_state, param.enable_developer_marker);
   return result;
 }
 

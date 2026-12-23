@@ -29,7 +29,7 @@
 namespace autoware::boundary_departure_checker
 {
 /**
- * @brief Stateless pipeline class for evaluating boundary departures.
+ * @brief Stateless pipeline class for finding the closest boundaries.
  */
 class BoundaryDepartureEvaluator
 {
@@ -45,18 +45,16 @@ public:
     const vehicle_info_utils::VehicleInfo & vehicle_info);
 
   /**
-   * @brief Evaluate boundary departure along a predicted trajectory.
+   * @brief Find the closest boundary of each side along a predicted trajectory.
    * @param[in] predicted_traj predicted trajectory
    * @param[in] footprints_sides side segments of footprints along trajectory
    * @param[in] low_boundary_footprints_sides side segments of the low boundary footprints along
    * trajectory, with the same size as footprints_sides
-   * @param[in] ego_state current ego dynamic state
-   * @return evaluated critical point pairs if successful
+   * @return projections to the closest boundaries, or std::nullopt if no boundary is near
    */
-  [[nodiscard]] std::optional<Side<std::optional<DeparturePointPair>>> evaluate(
+  [[nodiscard]] std::optional<Side<ProjectionsToBound>> find_projections_to_bound(
     const TrajectoryPoints & predicted_traj, const FootprintSideSegmentsArray & footprints_sides,
-    const FootprintSideSegmentsArray & low_boundary_footprints_sides,
-    const EgoDynamicState & ego_state) const;
+    const FootprintSideSegmentsArray & low_boundary_footprints_sides) const;
 
   /**
    * @brief Update parameters.
