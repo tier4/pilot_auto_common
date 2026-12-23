@@ -17,6 +17,7 @@
 
 #include "autoware/boundary_departure_checker/detail/boundary_departure_evaluator.hpp"
 #include "autoware/boundary_departure_checker/detail/data_structs.hpp"
+#include "autoware/boundary_departure_checker/detail/footprints_generator.hpp"
 #include "autoware/boundary_departure_checker/detail/hysteresis_logic.hpp"
 #include "autoware/boundary_departure_checker/parameters.hpp"
 
@@ -26,9 +27,34 @@
 #include <lanelet2_core/LaneletMap.h>
 
 #include <memory>
+#include <optional>
 
 namespace autoware::boundary_departure_checker
 {
+/**
+ * @brief Closest boundaries to the ego footprints along one trajectory.
+ */
+struct ClosestBoundaries
+{
+  std::optional<Side<ProjectionsToBound>>
+    projections_to_bound;  ///< closest boundary of each side, std::nullopt if none is near
+  footprints::Footprints footprints;               ///< original footprints
+  footprints::Footprints low_boundary_footprints;  ///< footprints for low boundaries
+  size_t aligned_count{0};  ///< number of trajectory points aligned to the ego pose
+};
+
+/**
+ * @brief Check the departure status from the closest boundaries.
+ * @param[in] closest_boundaries result of UncrossableBoundaryChecker::find_closest_boundaries
+ * @param[in] param parameters for the severity, the hysteresis and the markers
+ * @param[in] ego_state current ego dynamic state
+ * @param[in,out] state hysteresis state to evaluate against and update in place
+ * @return departure result
+ */
+DepartureResult check_departure_status(
+  const ClosestBoundaries & closest_boundaries, const UncrossableBoundaryDepartureParam & param,
+  const EgoDynamicState & ego_state, HysteresisState & state);
+
 /**
  * @brief Orchestrator class for checking uncrossable boundary departure.
  */
@@ -59,6 +85,15 @@ public:
   DepartureResult update_departure_status(
     const TrajectoryPoints & predicted_traj, const EgoDynamicState & ego_state,
     HysteresisState & state);
+
+  /**
+   * @brief Find the closest boundaries along a predicted trajectory.
+   * @param[in] predicted_traj predicted trajectory
+   * @param[in] ego_state current ego dynamic state
+   * @return closest boundaries for check_departure_status, valid for any parameter set
+   */
+  [[nodiscard]] ClosestBoundaries find_closest_boundaries(
+    const TrajectoryPoints & predicted_traj, const EgoDynamicState & ego_state) const;
 
 private:
   UncrossableBoundaryDepartureParam param_;

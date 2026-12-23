@@ -15,7 +15,6 @@
 #include "autoware/boundary_departure_checker/detail/boundary_departure_evaluator.hpp"
 
 #include "autoware/boundary_departure_checker/detail/boundary_segment_finder.hpp"
-#include "autoware/boundary_departure_checker/detail/severity_evaluator.hpp"
 
 #include <stdexcept>
 
@@ -35,10 +34,9 @@ BoundaryDepartureEvaluator::BoundaryDepartureEvaluator(
   }
 }
 
-std::optional<Side<std::optional<DeparturePointPair>>> BoundaryDepartureEvaluator::evaluate(
+std::optional<Side<ProjectionsToBound>> BoundaryDepartureEvaluator::find_projections_to_bound(
   const TrajectoryPoints & predicted_traj, const FootprintSideSegmentsArray & footprints_sides,
-  const FootprintSideSegmentsArray & low_boundary_footprints_sides,
-  const EgoDynamicState & ego_state) const
+  const FootprintSideSegmentsArray & low_boundary_footprints_sides) const
 {
   if (predicted_traj.empty() || rtree_.empty()) {
     return std::nullopt;
@@ -51,13 +49,9 @@ std::optional<Side<std::optional<DeparturePointPair>>> BoundaryDepartureEvaluato
     return std::nullopt;
   }
 
-  const auto projections_to_bound =
-    boundary_segment_finder::get_closest_boundary_segments_from_side(
-      predicted_traj, boundary_segments, footprints_sides, low_boundary_footprints_sides,
-      param_.low_boundary.height_threshold_m);
-
-  return severity_evaluator::evaluate_projections_severity(
-    projections_to_bound, param_, ego_state);
+  return boundary_segment_finder::get_closest_boundary_segments_from_side(
+    predicted_traj, boundary_segments, footprints_sides, low_boundary_footprints_sides,
+    param_.low_boundary.height_threshold_m);
 }
 
 }  // namespace autoware::boundary_departure_checker
