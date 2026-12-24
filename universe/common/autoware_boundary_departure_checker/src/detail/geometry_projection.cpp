@@ -126,6 +126,12 @@ ProjectionToBound find_closest_segment(
     return std::nullopt;
   };
 
+  // At the same distance, ego reaches the contact with the larger offset first.
+  const auto is_closer = [](const ProjectionToBound & lhs, const ProjectionToBound & rhs) {
+    return std::make_pair(lhs.lat_dist, -lhs.ego_front_to_proj_offset_m) <
+           std::make_pair(rhs.lat_dist, -rhs.ego_front_to_proj_offset_m);
+  };
+
   for (const auto & [seg_3d, id] : boundary_segments) {
     const auto seg = utils::to_segment_2d(seg_3d);
     if (const auto intersecting_front = is_intersecting(ego_front_seg, seg, 0.0)) {
@@ -141,7 +147,7 @@ ProjectionToBound find_closest_segment(
     }
 
     if (const auto proj_opt = calc_nearest_projection(ego_side_seg, seg, curr_fp_idx)) {
-      if (!closest_proj || proj_opt->lat_dist < closest_proj->lat_dist) {
+      if (!closest_proj || is_closer(*proj_opt, *closest_proj)) {
         closest_proj = *proj_opt;
       }
     }

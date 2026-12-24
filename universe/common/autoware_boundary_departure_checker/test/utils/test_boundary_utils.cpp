@@ -118,6 +118,30 @@ TEST(UncrossableBoundaryUtilsTest, TestFindClosestSegmentFrontIntersection)
   EXPECT_DOUBLE_EQ(result.pt_on_ego.y(), 4.0);
 }
 
+TEST(UncrossableBoundaryUtilsTest, TestFindClosestSegmentKeepsEarlierContactAtSameDistance)
+{
+  // Arrange: two lines cross the ego side, 1.0 m and 3.0 m behind the front.
+  const Segment2d ego_side_seg{{0.0, 4.0}, {0.0, 0.0}};
+  const Segment2d ego_front_seg{{0.0, 4.0}, {2.0, 4.0}};
+  const Segment2d ego_rear_seg{{0.0, 0.0}, {2.0, 0.0}};
+  const Segment3dWithIdx near_front{
+    Segment3d{{-1.0, 3.0, 0.0}, {0.5, 3.0, 0.0}}, IdxForRTreeSegment{1, 0, 1}};
+  const Segment3dWithIdx near_rear{
+    Segment3d{{-1.0, 1.0, 0.0}, {0.5, 1.0, 0.0}}, IdxForRTreeSegment{2, 0, 1}};
+
+  // Act:
+  const auto front_line_first = geometry_projection::find_closest_segment(
+    ego_side_seg, ego_front_seg, ego_rear_seg, 0, {near_front, near_rear});
+  const auto rear_line_first = geometry_projection::find_closest_segment(
+    ego_side_seg, ego_front_seg, ego_rear_seg, 0, {near_rear, near_front});
+
+  // Assert: the order of the list does not change the result.
+  EXPECT_DOUBLE_EQ(front_line_first.lat_dist, 0.0);
+  EXPECT_DOUBLE_EQ(front_line_first.ego_front_to_proj_offset_m, 3.0);
+  EXPECT_DOUBLE_EQ(rear_line_first.lat_dist, 0.0);
+  EXPECT_DOUBLE_EQ(rear_line_first.ego_front_to_proj_offset_m, 3.0);
+}
+
 TEST(UncrossableBoundaryUtilsTest, TestFindClosestSegmentFallback)
 {
   // Arrange:
