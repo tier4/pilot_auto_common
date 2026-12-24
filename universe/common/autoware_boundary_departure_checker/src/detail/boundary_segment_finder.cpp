@@ -229,13 +229,17 @@ BoundarySegmentsBySide get_boundary_segments(
     return {};
   }
 
+  // A line inside a lateral threshold must also be inside the search area.
+  const auto search_margin_m = std::max(
+    {param.boundary_search_margin_m, param.near_boundary_lateral_th_m,
+     param.critical_departure_lateral_th_m});
+
   BoundarySegmentsBySide boundary_sides_with_idx;
   Side<std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash>> unique_ids;
 
   for (const auto & [fp, traj_pt] : ranges::views::zip(footprints_sides, trimmed_pred_trajectory)) {
     const auto ego_z = traj_pt.pose.position.z;
-    const auto nearby_segments =
-      rtree.query(calc_search_area(fp.left, fp.right, param.boundary_search_margin_m));
+    const auto nearby_segments = rtree.query(calc_search_area(fp.left, fp.right, search_margin_m));
 
     auto left_segs = find_closest_boundary_segments(
       rtree, nearby_segments, fp.left, fp.right, ego_z, ego_vehicle_height, unique_ids.left);

@@ -49,8 +49,7 @@ struct LowBoundaryParam
  */
 struct UncrossableBoundaryDepartureParam
 {
-  double boundary_search_margin_m{
-    3.0};  ///< search distance around the footprint, larger than each lateral threshold [m]
+  double boundary_search_margin_m{1.0};  ///< search distance around the footprint [m]
   double critical_departure_lateral_th_m{
     0.01};                                 ///< lateral distance to flag as critical departure [m]
   double longitudinal_margin_m{1.0};       ///< longitudinal margin [m]

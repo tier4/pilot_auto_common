@@ -14,8 +14,8 @@
         },
         "boundary_search_margin_m": {
           "type": "number",
-          "description": "Search distance around the footprint, larger than each lateral threshold [m].",
-          "default": 3.0
+          "description": "Search distance around the footprint [m]. A larger lateral threshold replaces it.",
+          "default": 1.0
         },
         "critical_departure_lateral_th_m": {
           "type": "number",

@@ -47,17 +47,12 @@ std::optional<Side<std::optional<DeparturePointPair>>> BoundaryDepartureEvaluato
   const auto boundary_segments = boundary_segment_finder::get_boundary_segments(
     rtree_, map_, param_, footprints_sides, predicted_traj, vehicle_info_.vehicle_height_m);
 
-  if (boundary_segments.all_empty()) {
-    return std::nullopt;
-  }
-
   const auto projections_to_bound =
     boundary_segment_finder::get_closest_boundary_segments_from_side(
       predicted_traj, boundary_segments, footprints_sides, low_boundary_footprints_sides,
       param_.low_boundary.height_threshold_m);
 
-  return severity_evaluator::evaluate_projections_severity(
-    projections_to_bound, param_, ego_state);
+  return severity_evaluator::evaluate_projections_severity(projections_to_bound, param_, ego_state);
 }
 
 }  // namespace autoware::boundary_departure_checker

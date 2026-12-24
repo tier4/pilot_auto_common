@@ -273,7 +273,8 @@ lanelet::LaneletMapPtr make_road_border_map(const std::vector<std::vector<Point2
 
 // The footprint is 4.0 m long and 2.0 m wide, and ego_positions are the middle of its rear edge.
 Side<ProjectionsToBound> find_closest_projections(
-  const lanelet::LaneletMapPtr & map, const std::vector<Point2d> & ego_positions)
+  const lanelet::LaneletMapPtr & map, const std::vector<Point2d> & ego_positions,
+  const UncrossableBoundaryDepartureParam & param = {})
 {
   constexpr double ego_height = 2.0;
   TrajectoryPoints trajectory;
@@ -293,7 +294,7 @@ Side<ProjectionsToBound> find_closest_projections(
 
   const UncrossableBoundariesRTree rtree(map, {"road_border"});
   const auto boundaries = boundary_segment_finder::get_boundary_segments(
-    rtree, map, UncrossableBoundaryDepartureParam{}, footprints, trajectory, ego_height);
+    rtree, map, param, footprints, trajectory, ego_height);
   return boundary_segment_finder::get_closest_boundary_segments_from_side(
     trajectory, boundaries, footprints);
 }
@@ -382,14 +383,38 @@ TEST(UncrossableBoundaryUtilsTest, TestFindClosestBoundaryBesideManySegments)
 TEST(UncrossableBoundaryUtilsTest, TestFindBoundaryThatChangesSide)
 {
   // Arrange: a line that is closer to the left side first, and closer to the right side later.
-  const auto map = make_road_border_map({{{10.0, 0.0}, {12.0, 0.0}}});
+  const auto map = make_road_border_map({{{8.5, 0.0}, {10.5, 0.0}}});
 
   // Act:
-  const auto projections = find_closest_projections(map, {{4.0, -0.5}, {9.0, 3.0}});
+  const auto projections = find_closest_projections(map, {{4.0, -0.5}, {7.5, 1.5}});
 
   // Assert:
   ASSERT_EQ(projections.right.size(), 2U);
-  EXPECT_NEAR(projections.right[1].lat_dist, 2.0, 1e-6);
+  EXPECT_NEAR(projections.right[1].lat_dist, 0.5, 1e-6);
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestSearchReachesLargestLateralThreshold)
+{
+  // Arrange: a line 2.0 m from the left side, outside the search margin but inside a threshold.
+  const auto map = make_road_border_map({{{0.0, 3.0}, {4.0, 3.0}}});
+  UncrossableBoundaryDepartureParam large_near_threshold;
+  large_near_threshold.boundary_search_margin_m = 1.0;
+  large_near_threshold.near_boundary_lateral_th_m = 2.5;
+  UncrossableBoundaryDepartureParam large_critical_threshold;
+  large_critical_threshold.boundary_search_margin_m = 1.0;
+  large_critical_threshold.critical_departure_lateral_th_m = 2.5;
+
+  // Act:
+  const auto with_near_threshold =
+    find_closest_projections(map, {{0.0, 0.0}}, large_near_threshold);
+  const auto with_critical_threshold =
+    find_closest_projections(map, {{0.0, 0.0}}, large_critical_threshold);
+
+  // Assert:
+  ASSERT_EQ(with_near_threshold.left.size(), 1U);
+  EXPECT_NEAR(with_near_threshold.left[0].lat_dist, 2.0, 1e-6);
+  ASSERT_EQ(with_critical_threshold.left.size(), 1U);
+  EXPECT_NEAR(with_critical_threshold.left[0].lat_dist, 2.0, 1e-6);
 }
 
 TEST(UncrossableBoundaryUtilsTest, TestKeepBoundaryOnSideAfterCrossing)
