@@ -78,13 +78,10 @@ autoware_utils_geometry::Segment3d UncrossableBoundariesRTree::get_segment_3d_fr
   return {p_start, p_end};
 }
 
-std::vector<SegmentWithIdx> UncrossableBoundariesRTree::query(
-  const Point2d & point, size_t max_results) const
+std::vector<SegmentWithIdx> UncrossableBoundariesRTree::query(const Polygon2d & area) const
 {
   std::vector<SegmentWithIdx> results;
-  rtree_.query(
-    boost::geometry::index::nearest(lanelet::BasicPoint2d{point.x(), point.y()}, max_results),
-    std::back_inserter(results));
+  rtree_.query(boost::geometry::index::intersects(area), std::back_inserter(results));
   return results;
 }
 

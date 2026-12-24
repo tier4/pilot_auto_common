@@ -106,10 +106,19 @@ bool is_segment_within_ego_height(
   const double height_threshold_m);
 
 /**
- * @brief Find closest boundary segments from R-tree.
+ * @brief Calculate the search area around the footprint, aligned with the footprint heading.
+ * @param[in] ego_side_seg one side of the footprint, from front to rear
+ * @param[in] ego_opposite_side_seg other side of the footprint, from front to rear
+ * @param[in] margin_m distance from the footprint to the edge of the area [m]
+ * @return search area
+ */
+[[nodiscard]] Polygon2d calc_search_area(
+  const Segment2d & ego_side_seg, const Segment2d & ego_opposite_side_seg, const double margin_m);
+
+/**
+ * @brief Find the nearby boundary segments that are closest to the reference side.
  * @param[in] rtree R-tree of boundary segments
- * @param[in] lanelet_map_ptr pointer to lanelet map
- * @param[in] param checker parameters
+ * @param[in] nearby_segments boundary segments around the footprint, from the R-tree
  * @param[in] ego_ref_segment reference segment of ego vehicle
  * @param[in] ego_opposite_ref_segment opposite reference segment of ego vehicle
  * @param[in] ego_z_position z-position of ego vehicle
@@ -118,10 +127,9 @@ bool is_segment_within_ego_height(
  * @return list of closest boundary segments
  */
 std::vector<Segment3dWithIdx> find_closest_boundary_segments(
-  const UncrossableBoundariesRTree & rtree, const lanelet::LaneletMapPtr & lanelet_map_ptr,
-  const UncrossableBoundaryDepartureParam & param, const Segment2d & ego_ref_segment,
-  const Segment2d & ego_opposite_ref_segment, const double ego_z_position,
-  const double ego_vehicle_height,
+  const UncrossableBoundariesRTree & rtree, const std::vector<SegmentWithIdx> & nearby_segments,
+  const Segment2d & ego_ref_segment, const Segment2d & ego_opposite_ref_segment,
+  const double ego_z_position, const double ego_vehicle_height,
   std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash> & unique_id);
 
 /**

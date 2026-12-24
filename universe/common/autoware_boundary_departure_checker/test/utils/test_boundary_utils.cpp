@@ -118,6 +118,30 @@ TEST(UncrossableBoundaryUtilsTest, TestFindClosestSegmentFrontIntersection)
   EXPECT_DOUBLE_EQ(result.pt_on_ego.y(), 4.0);
 }
 
+TEST(UncrossableBoundaryUtilsTest, TestFindClosestSegmentKeepsEarlierContactAtSameDistance)
+{
+  // Arrange: two lines cross the ego side, 1.0 m and 3.0 m behind the front.
+  const Segment2d ego_side_seg{{0.0, 4.0}, {0.0, 0.0}};
+  const Segment2d ego_front_seg{{0.0, 4.0}, {2.0, 4.0}};
+  const Segment2d ego_rear_seg{{0.0, 0.0}, {2.0, 0.0}};
+  const Segment3dWithIdx near_front{
+    Segment3d{{-1.0, 3.0, 0.0}, {0.5, 3.0, 0.0}}, IdxForRTreeSegment{1, 0, 1}};
+  const Segment3dWithIdx near_rear{
+    Segment3d{{-1.0, 1.0, 0.0}, {0.5, 1.0, 0.0}}, IdxForRTreeSegment{2, 0, 1}};
+
+  // Act:
+  const auto front_line_first = geometry_projection::find_closest_segment(
+    ego_side_seg, ego_front_seg, ego_rear_seg, 0, {near_front, near_rear});
+  const auto rear_line_first = geometry_projection::find_closest_segment(
+    ego_side_seg, ego_front_seg, ego_rear_seg, 0, {near_rear, near_front});
+
+  // Assert: the order of the list does not change the result.
+  EXPECT_DOUBLE_EQ(front_line_first.lat_dist, 0.0);
+  EXPECT_DOUBLE_EQ(front_line_first.ego_front_to_proj_offset_m, 3.0);
+  EXPECT_DOUBLE_EQ(rear_line_first.lat_dist, 0.0);
+  EXPECT_DOUBLE_EQ(rear_line_first.ego_front_to_proj_offset_m, 3.0);
+}
+
 TEST(UncrossableBoundaryUtilsTest, TestFindClosestSegmentFallback)
 {
   // Arrange:
@@ -231,6 +255,50 @@ TEST(UncrossableBoundaryUtilsTest, TestGetSegment3DFromId)
 // ==============================================================================
 // 3. boundary_segment_finder Tests
 // ==============================================================================
+namespace
+{
+lanelet::LaneletMapPtr make_road_border_map(const std::vector<std::vector<Point2d>> & road_borders)
+{
+  auto map = std::make_shared<lanelet::LaneletMap>();
+  for (const auto & points : road_borders) {
+    lanelet::LineString3d road_border(lanelet::utils::getId());
+    for (const auto & point : points) {
+      road_border.push_back(lanelet::Point3d(lanelet::utils::getId(), point.x(), point.y(), 0.0));
+    }
+    road_border.attributes()[lanelet::AttributeName::Type] = "road_border";
+    map->add(road_border);
+  }
+  return map;
+}
+
+// The footprint is 4.0 m long and 2.0 m wide, and ego_positions are the middle of its rear edge.
+Side<ProjectionsToBound> find_closest_projections(
+  const lanelet::LaneletMapPtr & map, const std::vector<Point2d> & ego_positions,
+  const UncrossableBoundaryDepartureParam & param = {})
+{
+  constexpr double ego_height = 2.0;
+  TrajectoryPoints trajectory;
+  FootprintSideSegmentsArray footprints;
+  for (const auto & position : ego_positions) {
+    const auto x = position.x();
+    const auto y = position.y();
+    TrajectoryPoint point;
+    point.pose.position.x = x;
+    point.pose.position.y = y;
+    trajectory.push_back(point);
+    FootprintSideSegments footprint;
+    footprint.left = Segment2d{{x + 4.0, y + 1.0}, {x, y + 1.0}};
+    footprint.right = Segment2d{{x + 4.0, y - 1.0}, {x, y - 1.0}};
+    footprints.push_back(footprint);
+  }
+
+  const UncrossableBoundariesRTree rtree(map, {"road_border"});
+  const auto boundaries = boundary_segment_finder::get_boundary_segments(
+    rtree, map, param, footprints, trajectory, ego_height);
+  return boundary_segment_finder::get_closest_boundary_segments_from_side(
+    trajectory, boundaries, footprints);
+}
+}  // namespace
 
 TEST(UncrossableBoundaryUtilsTest, TestIsClosestToBoundarySegment)
 {
@@ -267,6 +335,101 @@ TEST(UncrossableBoundaryUtilsTest, TestIsSegmentWithinEgoHeight)
 
   Segment3d seg_below{{0.0, 0.0, -3.0}, {1.0, 0.0, -4.0}};
   EXPECT_FALSE(boundary_segment_finder::is_segment_within_ego_height(seg_below, ego_z, ego_height));
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestCalcSearchAreaFollowsFootprintHeading)
+{
+  // Arrange: a footprint of 4.0 m x 2.0 m with a heading of 45 degrees.
+  const double half_sqrt_2 = std::sqrt(0.5);
+  const Point2d forward{half_sqrt_2, half_sqrt_2};
+  const Point2d left{-half_sqrt_2, half_sqrt_2};
+  const auto to_map = [&](const double x, const double y) {
+    return Point2d{x * forward.x() + y * left.x(), x * forward.y() + y * left.y()};
+  };
+  const Segment2d left_side{to_map(4.0, 1.0), to_map(0.0, 1.0)};
+  const Segment2d right_side{to_map(4.0, -1.0), to_map(0.0, -1.0)};
+
+  // Act:
+  const auto area_from_left = boundary_segment_finder::calc_search_area(left_side, right_side, 3.0);
+  const auto area_from_right =
+    boundary_segment_finder::calc_search_area(right_side, left_side, 3.0);
+
+  // Assert: the area is 10.0 m x 8.0 m, and its corners have the heading of the footprint.
+  EXPECT_NEAR(boost::geometry::area(area_from_left), 80.0, 1e-6);
+  EXPECT_NEAR(boost::geometry::area(area_from_right), 80.0, 1e-6);
+  EXPECT_TRUE(boost::geometry::within(to_map(6.9, 3.9), area_from_left));
+  EXPECT_TRUE(boost::geometry::within(to_map(-2.9, -3.9), area_from_left));
+  EXPECT_FALSE(boost::geometry::within(to_map(7.1, 0.0), area_from_left));
+  EXPECT_FALSE(boost::geometry::within(to_map(0.0, 4.1), area_from_left));
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestFindClosestBoundaryBesideManySegments)
+{
+  // Arrange: ten short segments near the front left corner, and a closer line near the rear.
+  std::vector<Point2d> short_segments;
+  for (int i = 0; i <= 10; ++i) {
+    short_segments.emplace_back(3.5 + 0.1 * i, 2.0);
+  }
+  const auto map = make_road_border_map({short_segments, {{0.0, 1.5}, {2.0, 1.5}}});
+
+  // Act:
+  const auto projections = find_closest_projections(map, {{0.0, 0.0}});
+
+  // Assert:
+  ASSERT_EQ(projections.left.size(), 1U);
+  EXPECT_NEAR(projections.left[0].lat_dist, 0.5, 1e-6);
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestFindBoundaryThatChangesSide)
+{
+  // Arrange: a line that is closer to the left side first, and closer to the right side later.
+  const auto map = make_road_border_map({{{8.5, 0.0}, {10.5, 0.0}}});
+
+  // Act:
+  const auto projections = find_closest_projections(map, {{4.0, -0.5}, {7.5, 1.5}});
+
+  // Assert:
+  ASSERT_EQ(projections.right.size(), 2U);
+  EXPECT_NEAR(projections.right[1].lat_dist, 0.5, 1e-6);
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestSearchReachesLargestLateralThreshold)
+{
+  // Arrange: a line 2.0 m from the left side, outside the search margin but inside a threshold.
+  const auto map = make_road_border_map({{{0.0, 3.0}, {4.0, 3.0}}});
+  UncrossableBoundaryDepartureParam large_near_threshold;
+  large_near_threshold.boundary_search_margin_m = 1.0;
+  large_near_threshold.near_boundary_lateral_th_m = 2.5;
+  UncrossableBoundaryDepartureParam large_critical_threshold;
+  large_critical_threshold.boundary_search_margin_m = 1.0;
+  large_critical_threshold.critical_departure_lateral_th_m = 2.5;
+
+  // Act:
+  const auto with_near_threshold =
+    find_closest_projections(map, {{0.0, 0.0}}, large_near_threshold);
+  const auto with_critical_threshold =
+    find_closest_projections(map, {{0.0, 0.0}}, large_critical_threshold);
+
+  // Assert:
+  ASSERT_EQ(with_near_threshold.left.size(), 1U);
+  EXPECT_NEAR(with_near_threshold.left[0].lat_dist, 2.0, 1e-6);
+  ASSERT_EQ(with_critical_threshold.left.size(), 1U);
+  EXPECT_NEAR(with_critical_threshold.left[0].lat_dist, 2.0, 1e-6);
+}
+
+TEST(UncrossableBoundaryUtilsTest, TestKeepBoundaryOnSideAfterCrossing)
+{
+  // Arrange: ego crosses the left line completely at the last point.
+  const auto map = make_road_border_map({{{-10.0, 1.5}, {20.0, 1.5}}});
+
+  // Act:
+  const auto projections = find_closest_projections(map, {{0.0, 0.0}, {2.0, 1.0}, {4.0, 3.0}});
+
+  // Assert:
+  ASSERT_EQ(projections.left.size(), 3U);
+  EXPECT_NEAR(projections.left[0].lat_dist, 0.5, 1e-6);
+  EXPECT_NEAR(projections.left[1].lat_dist, 0.0, 1e-6);
+  EXPECT_NEAR(projections.left[2].lat_dist, -2.5, 1e-6);
 }
 
 // ==============================================================================

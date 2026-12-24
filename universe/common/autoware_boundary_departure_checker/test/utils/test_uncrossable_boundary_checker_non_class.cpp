@@ -42,6 +42,17 @@ TrajectoryPoint make_trajectory_point(double x, double y, double time)
   return p;
 }
 
+Polygon2d make_square_area(const Point2d & center, const double half_size)
+{
+  Polygon2d area;
+  area.outer().emplace_back(center.x() - half_size, center.y() - half_size);
+  area.outer().emplace_back(center.x() - half_size, center.y() + half_size);
+  area.outer().emplace_back(center.x() + half_size, center.y() + half_size);
+  area.outer().emplace_back(center.x() + half_size, center.y() - half_size);
+  boost::geometry::correct(area);
+  return area;
+}
+
 FootprintSideSegments make_footprint_sides(Segment2d left, Segment2d right)
 {
   FootprintSideSegments s;
@@ -495,8 +506,7 @@ TEST(UncrossableBoundaryUtilsTest, TestEvaluateProjectionsSeverityNearBoundary)
   input.right.push_back(create_pt(0, 3.0));
 
   // Act:
-  const auto result =
-    severity_evaluator::evaluate_projections_severity(input, param, ego_state);
+  const auto result = severity_evaluator::evaluate_projections_severity(input, param, ego_state);
 
   // Assert:
   ASSERT_TRUE(result.left.has_value());
@@ -529,15 +539,15 @@ TEST(UncrossableBoundaryUtilsTest, TestBuildUncrossableBoundariesRTree)
   UncrossableBoundariesRTree rtree(map, types);
 
   // Assert:
-  std::vector<SegmentWithIdx> results = rtree.query(Point2d{0.5, 0.0}, 1);
+  std::vector<SegmentWithIdx> results = rtree.query(make_square_area({0.5, 0.0}, 0.2));
   ASSERT_EQ(results.size(), 1);
   EXPECT_EQ(results.front().second.linestring_id, ls1.id());
 }
 
-TEST(UncrossableBoundaryUtilsTest, TestRTreeQueryReturnsTrulyNearestSegment)
+TEST(UncrossableBoundaryUtilsTest, TestRTreeQueryReturnsOnlySegmentsThatTouchArea)
 {
   // Arrange: segment A goes down to the right, from (0, 4) to (4, 0). Segment B is horizontal,
-  // from (0, 4.5) to (2, 4.5). The query point (1.0, 3.5) is 0.35 m from A and 1.0 m from B.
+  // from (0, 4.5) to (2, 4.5).
   lanelet::LaneletMapPtr map = std::make_shared<lanelet::LaneletMap>();
   lanelet::Point3d a1(lanelet::utils::getId(), 0.0, 4.0, 0.0);
   lanelet::Point3d a2(lanelet::utils::getId(), 4.0, 0.0, 0.0);
@@ -553,12 +563,14 @@ TEST(UncrossableBoundaryUtilsTest, TestRTreeQueryReturnsTrulyNearestSegment)
   const UncrossableBoundariesRTree rtree(map, types);
 
   // Act:
-  const auto results = rtree.query(Point2d{1.0, 3.5}, 1);
+  const auto results_on_a = rtree.query(make_square_area({1.0, 3.5}, 0.4));
+  const auto results_in_bounding_box_of_a = rtree.query(make_square_area({0.5, 0.5}, 0.4));
 
-  // Assert: the nearest segment is A.
-  ASSERT_EQ(results.size(), 1U);
-  EXPECT_EQ(results.front().second.linestring_id, ls_a.id())
+  // Assert:
+  ASSERT_EQ(results_on_a.size(), 1U);
+  EXPECT_EQ(results_on_a.front().second.linestring_id, ls_a.id())
     << "A id: " << ls_a.id() << ", B id: " << ls_b.id();
+  EXPECT_TRUE(results_in_bounding_box_of_a.empty());
 }
 
 TEST(UncrossableBoundaryUtilsTest, TestFindClosestBoundarySegmentsKeepsSegmentZ)
@@ -580,9 +592,9 @@ TEST(UncrossableBoundaryUtilsTest, TestFindClosestBoundarySegmentsKeepsSegmentZ)
   std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash> unique_ids;
 
   // Act:
+  const auto nearby_segments = rtree.query(make_square_area({0.0, 0.0}, 3.0));
   const auto result = boundary_segment_finder::find_closest_boundary_segments(
-    rtree, map, UncrossableBoundaryDepartureParam{}, ego_left_side, ego_right_side, ego_z,
-    ego_height, unique_ids);
+    rtree, nearby_segments, ego_left_side, ego_right_side, ego_z, ego_height, unique_ids);
 
   // Assert:
   ASSERT_EQ(result.size(), 1U);
