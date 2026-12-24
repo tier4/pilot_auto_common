@@ -215,22 +215,23 @@ BoundarySegmentsBySide get_boundary_segments(
   const TrajectoryPoints & trimmed_pred_trajectory, const double ego_vehicle_height)
 {
   BoundarySegmentsBySide boundary_sides_with_idx;
-  std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash> unique_ids;
+  Side<std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash>> unique_ids;
 
   for (const auto & [fp, traj_pt] : ranges::views::zip(footprints_sides, trimmed_pred_trajectory)) {
     const auto ego_z = traj_pt.pose.position.z;
 
     auto left_segs = find_closest_boundary_segments(
-      rtree, lanelet_map_ptr, param, fp.left, fp.right, ego_z, ego_vehicle_height, unique_ids);
+      rtree, lanelet_map_ptr, param, fp.left, fp.right, ego_z, ego_vehicle_height, unique_ids.left);
     for (auto & seg : left_segs) {
-      unique_ids.insert(seg.second);
+      unique_ids.left.insert(seg.second);
       boundary_sides_with_idx.left.emplace_back(std::move(seg));
     }
 
     auto right_segs = find_closest_boundary_segments(
-      rtree, lanelet_map_ptr, param, fp.right, fp.left, ego_z, ego_vehicle_height, unique_ids);
+      rtree, lanelet_map_ptr, param, fp.right, fp.left, ego_z, ego_vehicle_height,
+      unique_ids.right);
     for (auto & seg : right_segs) {
-      unique_ids.insert(seg.second);
+      unique_ids.right.insert(seg.second);
       boundary_sides_with_idx.right.emplace_back(std::move(seg));
     }
   }
