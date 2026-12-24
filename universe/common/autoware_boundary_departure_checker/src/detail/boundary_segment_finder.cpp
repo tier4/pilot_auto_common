@@ -171,23 +171,34 @@ BoundarySegmentsByHeight separate_by_height(
   return result;
 }
 
+Polygon2d calc_search_area(
+  const Segment2d & ego_side_seg, const Segment2d & ego_opposite_side_seg, const double margin_m)
+{
+  const auto & [side_front, side_rear] = ego_side_seg;
+  const auto & [opposite_front, opposite_rear] = ego_opposite_side_seg;
+  const Eigen::Vector2d forward = margin_m * (side_front - side_rear).normalized();
+  const Eigen::Vector2d outward = margin_m * (side_front - opposite_front).normalized();
+
+  Polygon2d area;
+  const auto add_corner = [&area](const Eigen::Vector2d & corner) {
+    area.outer().emplace_back(corner.x(), corner.y());
+  };
+  add_corner(side_front + forward + outward);
+  add_corner(opposite_front + forward - outward);
+  add_corner(opposite_rear - forward - outward);
+  add_corner(side_rear - forward + outward);
+  boost::geometry::correct(area);
+  return area;
+}
+
 std::vector<Segment3dWithIdx> find_closest_boundary_segments(
-  const UncrossableBoundariesRTree & rtree, const lanelet::LaneletMapPtr & lanelet_map_ptr,
-  const UncrossableBoundaryDepartureParam & param, const Segment2d & ego_ref_segment,
-  const Segment2d & ego_opposite_ref_segment, const double ego_z_position,
-  const double ego_vehicle_height,
+  const UncrossableBoundariesRTree & rtree, const std::vector<SegmentWithIdx> & nearby_segments,
+  const Segment2d & ego_ref_segment, const Segment2d & ego_opposite_ref_segment,
+  const double ego_z_position, const double ego_vehicle_height,
   std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash> & unique_id)
 {
-  if (!lanelet_map_ptr || rtree.empty()) {
-    return {};
-  }
-
-  std::vector<SegmentWithIdx> nearest_raw = rtree.query(
-    Point2d{ego_ref_segment.first.x(), ego_ref_segment.first.y()}, param.max_lateral_rtree_queries);
-
   std::vector<Segment3dWithIdx> new_segments;
-  for (const auto & nearest : nearest_raw) {
-    const auto & id = nearest.second;
+  for (const auto & [segment, id] : nearby_segments) {
     if (unique_id.find(id) != unique_id.end()) {
       continue;
     }
@@ -214,22 +225,27 @@ BoundarySegmentsBySide get_boundary_segments(
   const FootprintSideSegmentsArray & footprints_sides,
   const TrajectoryPoints & trimmed_pred_trajectory, const double ego_vehicle_height)
 {
+  if (!lanelet_map_ptr || rtree.empty()) {
+    return {};
+  }
+
   BoundarySegmentsBySide boundary_sides_with_idx;
   Side<std::unordered_set<IdxForRTreeSegment, IdxForRTreeSegmentHash>> unique_ids;
 
   for (const auto & [fp, traj_pt] : ranges::views::zip(footprints_sides, trimmed_pred_trajectory)) {
     const auto ego_z = traj_pt.pose.position.z;
+    const auto nearby_segments =
+      rtree.query(calc_search_area(fp.left, fp.right, param.boundary_search_margin_m));
 
     auto left_segs = find_closest_boundary_segments(
-      rtree, lanelet_map_ptr, param, fp.left, fp.right, ego_z, ego_vehicle_height, unique_ids.left);
+      rtree, nearby_segments, fp.left, fp.right, ego_z, ego_vehicle_height, unique_ids.left);
     for (auto & seg : left_segs) {
       unique_ids.left.insert(seg.second);
       boundary_sides_with_idx.left.emplace_back(std::move(seg));
     }
 
     auto right_segs = find_closest_boundary_segments(
-      rtree, lanelet_map_ptr, param, fp.right, fp.left, ego_z, ego_vehicle_height,
-      unique_ids.right);
+      rtree, nearby_segments, fp.right, fp.left, ego_z, ego_vehicle_height, unique_ids.right);
     for (auto & seg : right_segs) {
       unique_ids.right.insert(seg.second);
       boundary_sides_with_idx.right.emplace_back(std::move(seg));

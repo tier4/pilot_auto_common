@@ -49,12 +49,11 @@ public:
     const IdxForRTreeSegment & seg_id) const;
 
   /**
-   * @brief Query the R-tree for segments near a point.
-   * @param[in] point query point
-   * @param[in] max_results maximum number of results to return
-   * @return list of nearby segments
+   * @brief Query the R-tree for segments that touch an area.
+   * @param[in] area query area
+   * @return list of segments that touch the area
    */
-  [[nodiscard]] std::vector<SegmentWithIdx> query(const Point2d & point, size_t max_results) const;
+  [[nodiscard]] std::vector<SegmentWithIdx> query(const Polygon2d & area) const;
 
   /**
    * @brief Check if the R-tree is empty.

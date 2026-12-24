@@ -49,7 +49,8 @@ struct LowBoundaryParam
  */
 struct UncrossableBoundaryDepartureParam
 {
-  int max_lateral_rtree_queries{5};  ///< maximum number of lateral R-tree queries
+  double boundary_search_margin_m{
+    3.0};  ///< search distance around the footprint, larger than each lateral threshold [m]
   double critical_departure_lateral_th_m{
     0.01};                                 ///< lateral distance to flag as critical departure [m]
   double longitudinal_margin_m{1.0};       ///< longitudinal margin [m]

@@ -312,6 +312,32 @@ TEST(UncrossableBoundaryUtilsTest, TestIsSegmentWithinEgoHeight)
   EXPECT_FALSE(boundary_segment_finder::is_segment_within_ego_height(seg_below, ego_z, ego_height));
 }
 
+TEST(UncrossableBoundaryUtilsTest, TestCalcSearchAreaFollowsFootprintHeading)
+{
+  // Arrange: a footprint of 4.0 m x 2.0 m with a heading of 45 degrees.
+  const double half_sqrt_2 = std::sqrt(0.5);
+  const Point2d forward{half_sqrt_2, half_sqrt_2};
+  const Point2d left{-half_sqrt_2, half_sqrt_2};
+  const auto to_map = [&](const double x, const double y) {
+    return Point2d{x * forward.x() + y * left.x(), x * forward.y() + y * left.y()};
+  };
+  const Segment2d left_side{to_map(4.0, 1.0), to_map(0.0, 1.0)};
+  const Segment2d right_side{to_map(4.0, -1.0), to_map(0.0, -1.0)};
+
+  // Act:
+  const auto area_from_left = boundary_segment_finder::calc_search_area(left_side, right_side, 3.0);
+  const auto area_from_right =
+    boundary_segment_finder::calc_search_area(right_side, left_side, 3.0);
+
+  // Assert: the area is 10.0 m x 8.0 m, and its corners have the heading of the footprint.
+  EXPECT_NEAR(boost::geometry::area(area_from_left), 80.0, 1e-6);
+  EXPECT_NEAR(boost::geometry::area(area_from_right), 80.0, 1e-6);
+  EXPECT_TRUE(boost::geometry::within(to_map(6.9, 3.9), area_from_left));
+  EXPECT_TRUE(boost::geometry::within(to_map(-2.9, -3.9), area_from_left));
+  EXPECT_FALSE(boost::geometry::within(to_map(7.1, 0.0), area_from_left));
+  EXPECT_FALSE(boost::geometry::within(to_map(0.0, 4.1), area_from_left));
+}
+
 TEST(UncrossableBoundaryUtilsTest, TestFindClosestBoundaryBesideManySegments)
 {
   // Arrange: ten short segments near the front left corner, and a closer line near the rear.
